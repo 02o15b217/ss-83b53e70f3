@@ -26,8 +26,12 @@ function saveState() {
   }
 }
 
+function emptyCycle() {
+  return { start: 'after', prevMode: 'unknown', pts: [], magius: 0, hints: {} };
+}
+
 function emptySession() {
-  return { games: 0, counts: {}, includeUnverified: false };
+  return { games: 0, counts: {}, includeUnverified: false, cycle: emptyCycle() };
 }
 
 const state = loadState();
@@ -40,6 +44,31 @@ function currentSession() {
   const id = currentMachine().id;
   if (!state.sessions[id]) state.sessions[id] = emptySession();
   return state.sessions[id];
+}
+
+// 周期の記録（以前の保存データには無いので、足りなければ作る）
+function currentCycle() {
+  const s = currentSession();
+  if (!s.cycle || typeof s.cycle !== 'object' || !Array.isArray(s.cycle.pts)) s.cycle = emptyCycle();
+  // 示唆の記録は { ID: 回数 }。以前の保存データ（無い・IDの配列）も変換する
+  const h = s.cycle.hints;
+  if (Array.isArray(h)) {
+    s.cycle.hints = {};
+    h.forEach((id) => (s.cycle.hints[id] = (s.cycle.hints[id] || 0) + 1));
+  } else if (!h || typeof h !== 'object') {
+    s.cycle.hints = {};
+  }
+  return s.cycle;
+}
+
+const PAGE_LABELS = { setting: '設定推測', cycle: 'モード・周期' };
+
+// 機種が持たないページが保存されていたら、設定推測に戻す
+function currentPage(machine) {
+  const pages = machine.pages || ['setting'];
+  // モード推測と当選周期を統合する前の保存データ
+  const page = state.page === 'mode' ? 'cycle' : state.page;
+  return pages.includes(page) ? page : 'setting';
 }
 
 function getCount(key) {
@@ -265,14 +294,224 @@ function renderInfo(machine) {
   box.append(el('p', { class: 'muted', text: '数値は、公開されている解析情報を参考にしたものです。推定値・調査中の値を含みます。結果は目安として使ってください。' }));
 }
 
+// ---- モード・周期（ヴヴヴ2など、machine.cycle を持つ機種） ----
+
+const CYCLE_PTS = [100, 200, 300, 400, 500, 600];
+const CYCLE_MAX = 6;
+const CYCLE_STARTS = [
+  ['after', '革命ボーナス・AT終了後'],
+  ['reset', '設定変更後'],
+  ['fail', 'CZ失敗後'],
+  ['ketsusen', '決戦ボーナス後'],
+];
+
+function field(label, control) {
+  return el('label', { class: 'field' }, [el('span', { text: label }), control]);
+}
+
+function selectOf(options, value, onChange, label) {
+  const sel = el('select', { 'aria-label': label });
+  for (const [v, t] of options) sel.append(el('option', { value: v, text: t }));
+  sel.value = value;
+  sel.addEventListener('change', () => onChange(sel.value));
+  return sel;
+}
+
+function updateCycle(fn) {
+  fn(currentCycle());
+  saveState();
+  render();
+}
+
+function renderCycleInput(machine) {
+  const box = $('#cycle-input');
+  box.innerHTML = '';
+  const cyc = currentCycle();
+  const model = machine.cycle;
+
+  box.append(field('開始の契機', selectOf(CYCLE_STARTS, cyc.start, (v) => updateCycle((c) => (c.start = v)), '開始の契機')));
+  if (cyc.start === 'fail' || cyc.start === 'ketsusen') {
+    const opts = [['unknown', '不明'], ...model.modes.map((m) => [m, model.labels[m]])];
+    box.append(field('前回のモード', selectOf(opts, cyc.prevMode, (v) => updateCycle((c) => (c.prevMode = v)), '前回のモード')));
+  }
+
+  const n = cyc.pts.length;
+  box.append(el('h3', { class: 'sub', text: '当選なしで通過した周期（' + n + '周期）' }));
+  box.append(el('p', { class: 'muted', text: n === 0 ? 'まだ記録していません' : cyc.pts.map((p, i) => i + 1 + '周期目 ' + p + 'pt').join(' → ') }));
+  box.append(el('p', { class: 'muted', text: 'ボタンで、周期に到達したときの規定ptを順に追加します。' }));
+
+  const chips = el('div', { class: 'chips' });
+  for (const pt of CYCLE_PTS) {
+    chips.append(
+      el('button', {
+        type: 'button',
+        class: 'chip',
+        text: pt + 'pt',
+        onclick: () => {
+          if (cyc.pts.length < CYCLE_MAX) updateCycle((c) => c.pts.push(pt));
+        },
+      })
+    );
+  }
+  box.append(chips);
+  box.append(
+    el('div', { class: 'row-buttons' }, [
+      el('button', { type: 'button', class: 'ghost', text: '1つ取り消す', onclick: () => updateCycle((c) => c.pts.pop()) }),
+      el('button', { type: 'button', class: 'ghost', text: '周期の記録をクリア', onclick: () => updateCycle((c) => ((c.pts = []), (c.magius = 0), (c.hints = {}))) }),
+    ])
+  );
+
+  const magiusOpts = [0, 1, 2, 3, 4, 5, 6].map((v) => [String(v), v === 0 ? 'なし' : v + '個' + (v >= 4 ? '以上（天国濃厚）' : '')]);
+  box.append(field('マギウスマーク', selectOf(magiusOpts, String(cyc.magius), (v) => updateCycle((c) => (c.magius = parseInt(v, 10))), 'マギウスマークの個数')));
+}
+
+// 示唆の回数カウンター（押すたびに+1、右の−で1減らす）
+function hintCounter(h) {
+  const n = currentCycle().hints[h.id] || 0;
+  return el('div', { class: 'counter' }, [
+    el('button', { class: 'counter-main' + (n > 0 ? ' on' : ''), type: 'button', onclick: () => updateCycle((c) => (c.hints[h.id] = (c.hints[h.id] || 0) + 1)) }, [
+      el('span', { class: 'counter-label', text: h.label }),
+      el('span', { class: 'counter-value', text: String(n) }),
+      el('span', { class: 'counter-sub', text: h.desc }),
+    ]),
+    el('button', {
+      class: 'counter-minus',
+      type: 'button',
+      'aria-label': h.label + 'を1減らす',
+      text: '−',
+      onclick: () =>
+        updateCycle((c) => {
+          const v = (c.hints[h.id] || 0) - 1;
+          if (v > 0) c.hints[h.id] = v;
+          else delete c.hints[h.id];
+        }),
+    }),
+  ]);
+}
+
+function renderCycleHints(machine) {
+  const box = $('#cycle-hints');
+  box.innerHTML = '';
+  for (const g of machine.cycle.hints || []) {
+    const card = el('div', { class: 'card' }, el('h3', { text: g.group }));
+    const grid = el('div', { class: 'counter-grid' });
+    for (const h of g.items) grid.append(hintCounter(h));
+    card.append(grid);
+    box.append(card);
+  }
+}
+
+// モード推測と当選周期推測は、同じ計算の結果から取り出して、1ページに並べて出す
+function renderCycleResults(machine) {
+  const modeBox = $('#cycle-mode');
+  const box = $('#cycle-win');
+  modeBox.innerHTML = '';
+  box.innerHTML = '';
+  const model = machine.cycle;
+  const win = estimateCycle(model, currentCycle());
+
+  if (win.impossible) {
+    const text = 'この記録に当てはまるモードがありません（周期数が天井を超えています）。記録を見直してください。';
+    modeBox.append(el('p', { class: 'warn', text }));
+    box.append(el('p', { class: 'warn', text }));
+    return;
+  }
+  if (win.contradicted) {
+    modeBox.append(el('p', { class: 'warn', text: 'マギウスマークや示唆の記録が、周期の記録と矛盾しています。矛盾する絞り込みを外して計算しています。記録を見直してください。' }));
+  }
+
+  const best = Math.max(...model.modes.map((m) => win.post[m]));
+  for (const m of model.modes) {
+    const p = win.post[m];
+    modeBox.append(
+      el('div', { class: 'bar-row wide' + (p === best ? ' best' : '') }, [
+        el('span', { class: 'bar-label', text: model.labels[m] }),
+        el('span', { class: 'bar-track' }, el('span', { class: 'bar-fill', style: 'width:' + (p * 100).toFixed(1) + '%' })),
+        el('span', { class: 'bar-value', text: fmtPct(p) }),
+      ])
+    );
+  }
+
+  const rows = win.rows.filter((r) => r.p > 0);
+  const first = win.rows[0];
+  box.append(
+    el('div', { class: 'stats' }, [
+      el('div', { class: 'stat' }, [el('span', { text: '次の周期で確定' }), el('strong', { text: first ? fmtPct(first.p) : '—' })]),
+      el('div', { class: 'stat' }, [el('span', { text: '最大でもあと' }), el('strong', { text: win.maxRemaining + '周期' })]),
+    ])
+  );
+  const table = el('table', { class: 'table' });
+  table.append(el('thead', {}, el('tr', {}, [el('th', { text: '周期' }), el('th', { text: 'その周期で確定' }), el('th', { text: 'ここまでに確定' })])));
+  const body = el('tbody');
+  for (const r of rows) {
+    body.append(el('tr', {}, [el('td', { text: '第' + r.k + '周期' }), el('td', { text: fmtPct(r.p) }), el('td', { text: fmtPct(r.cum) })]));
+  }
+  table.append(body);
+  box.append(table);
+  box.append(el('p', { class: 'muted', text: '「確定」は天井（当選確定）の周期です。規定pt到達時の抽選で、これより前に当選することもあります。' }));
+}
+
+function renderCycleInfo() {
+  const box = $('#cycle-info');
+  box.innerHTML = '';
+  const notes = [
+    '当選なしで通過した周期だけを記録します。CZ以上に当選したら「周期の記録をクリア」で消して、開始の契機を選び直してください。',
+    '設定変更後は、天井が最大3周期に短縮されるものとして計算します（1周期目の規定ptは計算に使いません）。',
+    'マギウスマークは4個以上のときだけ「天国濃厚」として計算します（2〜3個は計算外）。',
+    '数値の出どころとなる資料によって、1周期目の上限などが食い違うことがあります。結果は目安として使ってください。',
+    '示唆は、出るたびに押して回数を増やします（−で減らせます）。同じ示唆が複数回出たときは、それぞれ独立した根拠として重ねて計算するため、回数が多いと結果が極端になります。',
+    '「約80%が通常B以上」などの値は、通常の事前確率との比に直して、周期・規定ptの記録と合わせて計算しています（近似です）。',
+    '「濃厚」とした示唆（火遊＝通常B以上）は、当てはまらない候補を除いて計算します。記録と矛盾する場合は、その示唆を外して計算し、警告を出します。',
+    '「期待大」など、数値のない示唆は記録するだけで、計算には使いません。電脳後ボイスの数値は、資料の要約部分にだけ載っていたもので、原文での確認ができていません。',
+  ];
+  const ul = el('ul');
+  notes.forEach((t) => ul.append(el('li', { text: t })));
+  box.append(ul);
+}
+
+function renderTabs(machine, page) {
+  const nav = $('#tabs');
+  nav.innerHTML = '';
+  const pages = machine.pages || ['setting'];
+  nav.hidden = pages.length < 2;
+  for (const p of pages) {
+    nav.append(
+      el('button', {
+        type: 'button',
+        class: 'tab' + (p === page ? ' active' : ''),
+        'aria-current': p === page ? 'page' : 'false',
+        text: PAGE_LABELS[p],
+        onclick: () => {
+          state.page = p;
+          saveState();
+          render();
+        },
+      })
+    );
+  }
+}
+
 function render() {
   const machine = currentMachine();
   const session = currentSession();
-  $('#games').value = session.games || '';
-  renderResult(machine, session);
-  renderCounters(machine, session);
-  renderHints(machine, session);
-  renderInfo(machine);
+  const page = currentPage(machine);
+
+  renderTabs(machine, page);
+  $('#page-setting').hidden = page !== 'setting';
+  $('#page-cycle').hidden = page === 'setting';
+
+  if (page === 'setting') {
+    $('#games').value = session.games || '';
+    renderResult(machine, session);
+    renderCounters(machine, session);
+    renderHints(machine, session);
+    renderInfo(machine);
+  } else {
+    renderCycleInput(machine);
+    renderCycleHints(machine);
+    renderCycleResults(machine);
+    renderCycleInfo();
+  }
 }
 
 // ---- イベント ----

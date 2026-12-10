@@ -15,6 +15,98 @@ const MACHINES = [
     name: 'L革命機ヴァルヴレイヴ2',
     settings: [1, 2, 4, 5, 6],
     payout: { 1: 97.7, 2: 99.3, 4: 104.7, 5: 110.8, 6: 114.9 },
+    pages: ['setting', 'cycle'],
+    // モード・周期の推測用データ（cycle.js が使う。数値は%で、計算時に合計を1にそろえる）
+    cycle: {
+      modes: ['A', 'B', 'C', 'H'],
+      labels: { A: '通常A', B: '通常B', C: '通常C', H: '天国' },
+      resetCap: 3,
+      // 設定変更後・革命ボーナス後・AT後のモード
+      prior: {
+        start: { A: 69, B: 25, C: 5, H: 1 },
+        // CZ失敗後・決戦ボーナス後：前回モード別の移行先
+        afterFail: {
+          A: { A: 66, B: 29, C: 4, H: 1 },
+          B: { A: 0, B: 66, C: 32, H: 2 },
+          C: { A: 0, B: 0, C: 57, H: 43 },
+          H: { A: 66, B: 31, C: 2, H: 1 },
+        },
+      },
+      // 天井周期の振り分け（添字0が第1周期）
+      ceiling: {
+        A: [14, 29, 4, 15, 13, 23],
+        B: [5, 13, 82],
+        C: [11, 18, 14, 12, 45],
+        H: [100],
+      },
+      // 1周期目の規定pt
+      firstPt: {
+        A: { 100: 5, 200: 95 },
+        B: { 100: 5, 200: 95 },
+        C: { 100: 10, 200: 90 },
+        H: { 100: 5, 200: 95 },
+      },
+      // 示唆（出たものを記録する）。effects を持つものは計算に使う。
+      //   mode   … 指定したモードのいずれかである確率 p（資料の「約○%が通常B以上」）
+      //   cycles … 「○周期以内のCZ当選率」の累積（天井周期の確率として扱う近似）
+      //   near   … 「当該 or 次周期のCZ当選率」p（いまの周期と次の周期＝2周期以内）
+      // effects が無いもの（資料に確率の数値がない「期待大」「濃厚」など）は記録のみで、計算に使わない
+      hints: [
+        {
+          group: '電脳ゾーン後のボイス',
+          items: [
+            { id: 'dv_default', label: '「今の僕たちにはこれが精一杯です」（ハルト）', desc: 'デフォルト（計算外）' },
+            { id: 'dv_elf', label: '「お前にしては適切な判断だ」（エルエルフ）', desc: '通常B以上 約50%', effects: [{ kind: 'mode', set: ['B', 'C', 'H'], p: 0.5 }] },
+            { id: 'dv_haruto', label: '「僕は化け物なんかじゃない！」（ハルト）', desc: '通常B以上 約80%', effects: [{ kind: 'mode', set: ['B', 'C', 'H'], p: 0.8 }] },
+            { id: 'dv_shoko', label: '「ナーーイス」（ショーコ）', desc: '当該or次周期のCZ 約66%', effects: [{ kind: 'near', span: 2, p: 0.66 }] },
+            { id: 'dv_marie', label: '「自分で自分がわからない」（マリエ）', desc: '当該or次周期のCZ濃厚（数値なしのため計算外）' },
+          ],
+        },
+        {
+          group: 'アイキャッチ',
+          items: [
+            { id: 'eye_black', label: '黒背景', desc: 'デフォルト（計算外）' },
+            { id: 'eye_red', label: '赤背景', desc: '2周期以内のCZ期待大（数値なしのため計算外）' },
+            { id: 'eye_white', label: '白背景', desc: '通常B以上 約80%', effects: [{ kind: 'mode', set: ['B', 'C', 'H'], p: 0.8 }] },
+            { id: 'eye_pino', label: 'ピノのシルエット', desc: '当該or次周期のCZ 約66%', effects: [{ kind: 'near', span: 2, p: 0.66 }] },
+            {
+              id: 'eye_white_pino',
+              label: '白背景＋ピノのシルエット',
+              desc: '通常B以上 約80% ＋ 当該or次周期のCZ 約80%',
+              effects: [
+                { kind: 'mode', set: ['B', 'C', 'H'], p: 0.8 },
+                { kind: 'near', span: 2, p: 0.8 },
+              ],
+            },
+            { id: 'eye_vv', label: 'ヴァルヴレイヴのシルエット', desc: '革命ボーナス＆マリエ覚醒（モード・周期には使わない）' },
+          ],
+        },
+        {
+          group: 'サブモニター',
+          items: [
+            { id: 'sub_vv3', label: 'ヴァルヴレイヴ3号機', desc: '2周期以内のCZ 約50%、3周期以内 約80%', effects: [{ kind: 'cycles', cum: { 2: 0.5, 3: 0.8 } }] },
+            { id: 'sub_hinowa', label: 'PFネーム 火ノ輪', desc: '通常B以上 約50%', effects: [{ kind: 'mode', set: ['B', 'C', 'H'], p: 0.5 }] },
+            { id: 'sub_vv5', label: 'ヴァルヴレイヴ5号機', desc: '5周期以内のCZ期待大（数値なしのため計算外）' },
+            { id: 'sub_hibito', label: 'PFネーム 火人', desc: '2周期以内のCZ期待大（数値なしのため計算外）' },
+            { id: 'sub_hiasobi', label: 'PFネーム 火遊', desc: '通常B以上濃厚', effects: [{ kind: 'mode', set: ['B', 'C', 'H'], p: 1 }] },
+            { id: 'sub_marie', label: '搭乗者 野火マリエ', desc: '革命ボーナス＆マリエ覚醒（モード・周期には使わない）' },
+          ],
+        },
+      ],
+      // 2周期目以降の規定pt（前周期が500pt以下 = low、600pt = high）。天国は2周期目に進まない
+      nextPt: {
+        low: {
+          A: { 100: 25, 200: 23, 300: 5, 400: 28, 500: 4, 600: 15 },
+          B: { 100: 29, 200: 13, 300: 16, 400: 12, 500: 14, 600: 16 },
+          C: { 100: 35, 200: 44, 300: 3, 400: 18 },
+        },
+        high: {
+          A: { 100: 16, 200: 31, 300: 6, 400: 47 },
+          B: { 100: 20, 200: 32, 300: 31, 400: 17 },
+          C: { 100: 38, 200: 39, 300: 3, 400: 20 },
+        },
+      },
+    },
     notes: [
       '設定3は存在しません（設定1・2・4・5・6）。',
       '小役確率は全設定共通のため、カウント対象にしていません。',
@@ -182,6 +274,7 @@ const MACHINES = [
       'ST確率は初当りと重複するため計算に使っていません。',
       'ボーナス中キャラ紹介の男性・女性は設定ごとの振り分けがありますが、消化G数で変わるため記録のみにしています。',
       'チャンス目確率は全設定共通です。',
+      '単独チャンス目の発光は、設定1と設定6の少数の実戦値だけが根拠です。設定2〜5は、設定1から設定6まで等間隔で増えると仮定した値で補っています。精度が低いため、他の判別要素の補助として見てください。',
     ],
     counters: [
       {
@@ -195,6 +288,18 @@ const MACHINES = [
         type: 'perGame',
         label: '下段ベル',
         probs: { 1: 1 / 121.1, 2: 1 / 114.4, 3: 1 / 112.8, 4: 1 / 106.2, 5: 1 / 104.2, 6: 1 / 99.1 },
+      },
+      {
+        id: 'singleChanceLight',
+        type: 'ratio',
+        label: '単独チャンス目の発光',
+        trialLabel: '単独チャンス目',
+        hitLabel: '発光',
+        note: 'カバネリ高確中・発光中のチャンス目は数えない。少数の実戦値をもとにした目安',
+        // 実戦値（設定1: 7/58、設定6: 16/75）を、2つの合計の平均17.3%（23/133）へ
+        // 20回分の重みで寄せた値（設定1: 13.4%、設定6: 20.5%）。
+        // サンプルが少ない設定5は除き、設定2〜5は設定1から設定6まで等間隔で増える値で補っている
+        probs: { 1: 0.134, 2: 0.148, 3: 0.162, 4: 0.177, 5: 0.191, 6: 0.205 },
       },
     ],
     hints: [
@@ -434,6 +539,131 @@ const MACHINES = [
           { id: 'copanda_gold', label: '金', allow: [4, 5, 6] },
           { id: 'copanda_inazuma', label: 'イナズマ', allow: [5, 6] },
           { id: 'copanda_rainbow', label: '虹', allow: [6] },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'tokyoghoul',
+    name: 'L 東京喰種',
+    settings: [1, 2, 3, 4, 5, 6],
+    payout: { 1: 97.5, 2: 99.0, 3: 101.6, 4: 105.6, 5: 110.3, 6: 114.9 },
+    notes: [
+      'AT初当たりはCZの成功率でぶれやすいため、スランプグラフだけで判断せず、示唆と合わせて見てください。',
+      'CZ（レミニセンス・大喰いの利世）は合算で数えます。内訳を別々に数えると二重になります。',
+      '100G以内のCZ当選は朝一を除いた値です。分母の定義が資料で曖昧なため、目安として見てください。',
+      '資料によって、機械割や一部の数値、示唆の表記が食い違うことがあります。',
+    ],
+    counters: [
+      {
+        id: 'at',
+        type: 'perGame',
+        label: 'AT初当たり',
+        probs: { 1: 1 / 394.4, 2: 1 / 380.5, 3: 1 / 357.0, 4: 1 / 325.9, 5: 1 / 291.2, 6: 1 / 261.3 },
+      },
+      {
+        id: 'cz',
+        type: 'perGame',
+        label: 'CZ（合算）',
+        note: 'レミニセンス・大喰いの利世の合算',
+        probs: { 1: 1 / 262.6, 2: 1 / 255.6, 3: 1 / 246.5, 4: 1 / 233.1, 5: 1 / 216.4, 6: 1 / 203.7 },
+      },
+      {
+        id: 'episode',
+        type: 'perGame',
+        label: 'エピソードボーナス',
+        probs: { 1: 1 / 6620.2, 2: 1 / 5879.7, 3: 1 / 5114.5, 4: 1 / 4062.5, 5: 1 / 3166.7, 6: 1 / 2639.5 },
+      },
+      {
+        id: 'lowReplay',
+        type: 'perGame',
+        label: '下段リプレイ',
+        probs: { 1: 1 / 1260.3, 2: 1 / 1213.6, 3: 1 / 1170.3, 4: 1 / 1129.9, 5: 1 / 1092.3, 6: 1 / 1024.0 },
+      },
+      {
+        id: 'replayAT',
+        type: 'perGame',
+        label: 'リプレイからのAT直撃',
+        probs: { 1: 1 / 28460.6, 2: 1 / 24453.5, 3: 1 / 18093.0, 4: 1 / 12019.5, 5: 1 / 8615.4, 6: 1 / 7036.8 },
+      },
+      {
+        id: 'cz100',
+        type: 'ratio',
+        label: '100G以内のCZ当選',
+        trialLabel: 'CZ・AT後100G',
+        hitLabel: 'CZ当選',
+        note: '朝一を除く。CZ・AT終了後の100G消化を1回として数える',
+        probs: { 1: 0.1958, 2: 0.2104, 3: 0.2315, 4: 0.2637, 5: 0.3196, 6: 0.3601 },
+      },
+      {
+        id: 'pullback',
+        type: 'ratio',
+        label: 'ATの引き戻し',
+        trialLabel: 'AT終了',
+        hitLabel: '引き戻し成功',
+        probs: { 1: 0.0781, 2: 0.0781, 3: 0.0938, 4: 0.1094, 5: 0.125, 6: 0.1523 },
+      },
+    ],
+    hints: [
+      {
+        group: 'CZ終了画面（エンドカード）',
+        items: [
+          { id: 'ec_suzuya', label: '鈴屋什造', allow: [2, 4, 6], note: '偶数設定濃厚' },
+          { id: 'ec_fukuro', label: '梟', allow: [4, 5, 6] },
+          { id: 'ec_arima', label: '有馬貴将', allow: [6] },
+        ],
+      },
+      {
+        group: 'AT終了画面',
+        items: [
+          { id: 'at_amon', label: '亜門鋼太朗＆真戸暁', allow: [1, 3, 5], note: '奇数設定示唆' },
+          { id: 'at_suzuya', label: '鈴屋什造＆篠原幸紀', allow: [2, 4, 6], note: '偶数設定示唆' },
+          { id: 'at_rize', label: '神代利世', allow: [2, 3, 4, 5, 6], note: '設定1否定' },
+          { id: 'at_fueguchi', label: '笛口雛実＆笛口リョーコ', weak: '高設定示唆（弱）' },
+          { id: 'at_uta', label: 'ウタ＆イトリ＆四方蓮示', weak: '高設定示唆（強）' },
+          { id: 'at_kaneki', label: '金木研＆霧嶋董香', allow: [4, 5, 6], note: '金エフェクト' },
+          { id: 'at_anteiku', label: 'あんていく全員集合', allow: [6], note: '虹エフェクト' },
+        ],
+      },
+      {
+        group: '月山招待状（通常時・50G到達ごと）',
+        items: [
+          { id: 'tsuki_dinner', label: '偲にはディナーでもどうだい？', allow: [2, 4, 6], note: '偶数設定示唆' },
+          { id: 'tsuki_scent', label: '不思議な香りだ…', allow: [2, 3, 4, 5, 6], note: '設定1否定' },
+          { id: 'tsuki_book', label: '君はなかなかの活字中毒らしいね', allow: [1, 3, 4, 5, 6], note: '設定2否定' },
+          { id: 'tsuki_read', label: '本は良いよね…', allow: [1, 2, 4, 5, 6], note: '設定3否定' },
+          { id: 'tsuki_sorry', label: '僕としたことがすまない', allow: [1, 2, 3, 5, 6], note: '設定4否定' },
+          { id: 'tsuki_enjoy', label: '存分に楽しもうじゃないか', allow: [4, 5, 6], note: '金文字' },
+          { id: 'tsuki_night', label: '特別な夜を楽しもうじゃないか', allow: [6], note: '虹文字' },
+        ],
+      },
+      {
+        group: '獲得枚数表示（AT中）',
+        items: [
+          { id: 'coin_456', label: '456枚', allow: [4, 5, 6] },
+          { id: 'coin_666', label: '666枚', allow: [6] },
+          { id: 'coin_993', label: '1000-7 OVER（993枚到達時の一部）', allow: [6] },
+        ],
+      },
+      {
+        group: 'エンディング中のレア役カード',
+        items: [
+          { id: 'card_white_weak', label: '白（金木研・霧嶋董香ほか）', weak: '奇数設定示唆（弱）' },
+          { id: 'card_white_strong', label: '白（四方蓮示・ウタ・イトリほか）', weak: '奇数設定示唆（強）' },
+          { id: 'card_blue_weak', label: '青（金木研・霧嶋董香ほか）', weak: '偶数設定示唆（弱）' },
+          { id: 'card_blue_strong', label: '青（篠原幸紀・滝澤政道ほか）', weak: '偶数設定示唆（強）' },
+          { id: 'card_red_weak', label: '赤（金木研・霧嶋董香ほか）', weak: '高設定示唆（弱）' },
+          { id: 'card_red_strong', label: '赤（亜門鋼太朗・篠原幸紀・鈴屋什造）', weak: '高設定示唆（強）' },
+        ],
+      },
+      {
+        group: 'ナミちゃんトロフィー（他機種準拠）',
+        items: [
+          { id: 'nami_bronze', label: '銅', allow: [2, 3, 4, 5, 6], unverified: true },
+          { id: 'nami_silver', label: '銀', allow: [3, 4, 5, 6], unverified: true },
+          { id: 'nami_gold', label: '金', allow: [4, 5, 6], unverified: true },
+          { id: 'nami_special', label: '特殊（喰）', allow: [5, 6], unverified: true },
+          { id: 'nami_rainbow', label: '虹', allow: [6], unverified: true },
         ],
       },
     ],

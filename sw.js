@@ -1,8 +1,8 @@
 // オフライン対応用のサービスワーカー
 // ファイルを更新したら CACHE_NAME のバージョンを上げること
 
-const CACHE_NAME = 'slot-settei-v8';
-const FILES = ['./', 'index.html', 'style.css', 'machines.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const CACHE_NAME = 'slot-settei-v14';
+const FILES = ['./', 'index.html', 'style.css', 'machines.js', 'cycle.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(FILES)));

@@ -22,35 +22,66 @@
   </header>
 
   <main>
-    <section class="card games">
-      <label for="games">通常時G数</label>
-      <input id="games" type="number" inputmode="numeric" min="0" placeholder="0">
-      <div class="games-buttons">
-        <button type="button" data-games="-100">−100</button>
-        <button type="button" data-games="100">+100</button>
-        <button type="button" data-games="1000">+1000</button>
-      </div>
-    </section>
+    <nav id="tabs" class="tabs" hidden></nav>
 
-    <section>
-      <h2>設定推測</h2>
-      <div id="result" class="card"></div>
-    </section>
+    <div id="page-setting">
+      <section class="card games">
+        <label for="games">通常時G数</label>
+        <input id="games" type="number" inputmode="numeric" min="0" placeholder="0">
+        <div class="games-buttons">
+          <button type="button" data-games="-100">−100</button>
+          <button type="button" data-games="100">+100</button>
+          <button type="button" data-games="1000">+1000</button>
+        </div>
+      </section>
 
-    <section>
-      <h2>カウンター</h2>
-      <div id="counters"></div>
-    </section>
+      <section>
+        <h2>設定推測</h2>
+        <div id="result" class="card"></div>
+      </section>
 
-    <section>
-      <h2>設定示唆</h2>
-      <div id="hints"></div>
-    </section>
+      <section>
+        <h2>カウンター</h2>
+        <div id="counters"></div>
+      </section>
 
-    <section>
-      <h2>機種メモ</h2>
-      <div id="info" class="card"></div>
-    </section>
+      <section>
+        <h2>設定示唆</h2>
+        <div id="hints"></div>
+      </section>
+
+      <section>
+        <h2>機種メモ</h2>
+        <div id="info" class="card"></div>
+      </section>
+    </div>
+
+    <div id="page-cycle" hidden>
+      <section>
+        <h2>モード推測</h2>
+        <div id="cycle-mode" class="card"></div>
+      </section>
+
+      <section>
+        <h2>当選周期推測</h2>
+        <div id="cycle-win" class="card"></div>
+      </section>
+
+      <section>
+        <h2>周期の記録</h2>
+        <div id="cycle-input" class="card"></div>
+      </section>
+
+      <section>
+        <h2>示唆（出るたびに押す）</h2>
+        <div id="cycle-hints"></div>
+      </section>
+
+      <section>
+        <h2>メモ</h2>
+        <div id="cycle-info" class="card"></div>
+      </section>
+    </div>
 
     <button id="reset" type="button" class="reset">この機種の記録をリセット</button>
 
@@ -62,6 +93,7 @@
   </main>
 
   <script src="machines.js"></script>
+  <script src="cycle.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
