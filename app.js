@@ -27,7 +27,7 @@ function saveState() {
 }
 
 function emptyCycle() {
-  return { start: 'after', prevMode: 'unknown', pts: [], magius: 0, hints: {} };
+  return { start: 'after', prevMode: 'unknown', pts: [], magiusCycles: [], hints: {} };
 }
 
 function emptySession() {
@@ -58,6 +58,12 @@ function currentCycle() {
   } else if (!h || typeof h !== 'object') {
     s.cycle.hints = {};
   }
+  // マギウスマークは点灯した周期の配列。以前の保存データ（個数）は、1周期目から順に点灯したものとして変換する
+  if (!Array.isArray(s.cycle.magiusCycles)) {
+    const cnt = Math.min(Math.max(parseInt(s.cycle.magius, 10) || 0, 0), CYCLE_MAX);
+    s.cycle.magiusCycles = Array.from({ length: cnt }, (_, i) => i + 1);
+  }
+  delete s.cycle.magius;
   return s.cycle;
 }
 
@@ -120,6 +126,18 @@ function estimate(machine, session) {
       });
     }
   }
+  // 設定別の出現率がある示唆（強弱・偶奇示唆など）：出た回数ぶん、出現率を尤度として掛ける
+  for (const g of machine.hints) {
+    for (const h of g.items) {
+      const n = session.counts[h.id] || 0;
+      if (!h.rates || n === 0) continue;
+      for (const st of settings) {
+        const r = h.rates[st];
+        if (r > 0) logL[st] += n * Math.log(r);
+      }
+    }
+  }
+
   let candidates = settings.filter((st) => !excluded.has(st));
   if (candidates.length === 0) {
     // 示唆同士が矛盾した場合は除外を適用せずに計算する
@@ -275,7 +293,7 @@ function renderHints(machine, session) {
         sub = settingRangeText(h.allow, machine.settings);
         if (h.unverified && !session.includeUnverified) sub += '（計算外）';
       } else {
-        sub = h.weak + '（計算外）';
+        sub = h.weak + (h.rates ? '（出現率で計算）' : '（計算外）');
       }
       if (h.note) sub += ' / ' + h.note;
       grid.append(counterButton(h.id, h.label, sub));
@@ -357,12 +375,40 @@ function renderCycleInput(machine) {
   box.append(
     el('div', { class: 'row-buttons' }, [
       el('button', { type: 'button', class: 'ghost', text: '1つ取り消す', onclick: () => updateCycle((c) => c.pts.pop()) }),
-      el('button', { type: 'button', class: 'ghost', text: '周期の記録をクリア', onclick: () => updateCycle((c) => ((c.pts = []), (c.magius = 0), (c.hints = {}))) }),
+      el('button', { type: 'button', class: 'ghost', text: '周期の記録をクリア', onclick: () => updateCycle((c) => ((c.pts = []), (c.magiusCycles = []), (c.hints = {}))) }),
     ])
   );
 
-  const magiusOpts = [0, 1, 2, 3, 4, 5, 6].map((v) => [String(v), v === 0 ? 'なし' : v + '個' + (v >= 4 ? '以上（天国濃厚）' : '')]);
-  box.append(field('マギウスマーク', selectOf(magiusOpts, String(cyc.magius), (v) => updateCycle((c) => (c.magius = parseInt(v, 10))), 'マギウスマークの個数')));
+  // マギウスマークが点灯している周期（押すたびに点灯／消灯を切り替える）
+  const lit = cyc.magiusCycles;
+  box.append(el('h3', { class: 'sub', text: 'マギウスマークが点灯した周期（' + lit.length + '個）' }));
+  box.append(
+    el(
+      'p',
+      { class: 'muted' },
+      lit.length >= 4
+        ? '4個以上点灯：天国濃厚として計算します。'
+        : '点灯した周期を当選なしで通過すると、前兆失敗とみなして天井が1周期短縮されます。'
+    )
+  );
+  const litChips = el('div', { class: 'chips' });
+  for (let i = 1; i <= CYCLE_MAX; i++) {
+    litChips.append(
+      el('button', {
+        type: 'button',
+        class: 'chip' + (lit.includes(i) ? ' on' : ''),
+        text: i + '周期目',
+        'aria-pressed': lit.includes(i) ? 'true' : 'false',
+        onclick: () =>
+          updateCycle((c) => {
+            const at = c.magiusCycles.indexOf(i);
+            if (at >= 0) c.magiusCycles.splice(at, 1);
+            else c.magiusCycles.push(i);
+          }),
+      })
+    );
+  }
+  box.append(litChips);
 }
 
 // 示唆の回数カウンター（押すたびに+1、右の−で1減らす）
@@ -457,11 +503,11 @@ function renderCycleInfo() {
   const notes = [
     '当選なしで通過した周期だけを記録します。CZ以上に当選したら「周期の記録をクリア」で消して、開始の契機を選び直してください。',
     '設定変更後は、天井が最大3周期に短縮されるものとして計算します（1周期目の規定ptは計算に使いません）。',
-    'マギウスマークは4個以上のときだけ「天国濃厚」として計算します（2〜3個は計算外）。',
+    'マギウスマークは、点灯した周期を選びます。4個以上は「天国濃厚」として計算します。点灯した周期を当選なしで通過したときは、前兆失敗で天井が1周期短縮されるものとして計算します（2〜3個の点灯そのものによる確率の変化は計算外）。',
     '数値の出どころとなる資料によって、1周期目の上限などが食い違うことがあります。結果は目安として使ってください。',
     '示唆は、出るたびに押して回数を増やします（−で減らせます）。同じ示唆が複数回出たときは、それぞれ独立した根拠として重ねて計算するため、回数が多いと結果が極端になります。',
     '「約80%が通常B以上」などの値は、通常の事前確率との比に直して、周期・規定ptの記録と合わせて計算しています（近似です）。',
-    '「濃厚」とした示唆（火遊＝通常B以上）は、当てはまらない候補を除いて計算します。記録と矛盾する場合は、その示唆を外して計算し、警告を出します。',
+    '「濃厚」とした示唆（火遊＝通常B以上、マリエのボイス＝当該or次周期）は、100%として当てはまらない候補を除いて計算します。記録と矛盾する場合は、その示唆を外して計算し、警告を出します。',
     '「期待大」など、数値のない示唆は記録するだけで、計算には使いません。電脳後ボイスの数値は、資料の要約部分にだけ載っていたもので、原文での確認ができていません。',
   ];
   const ul = el('ul');

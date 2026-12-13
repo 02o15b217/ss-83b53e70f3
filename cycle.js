@@ -1,11 +1,11 @@
 // 通常時のモード・周期の推測（純関数。画面には依存しない）
 //
 // model は machines.js の機種データの cycle を渡す。
-// input: { start, prevMode, pts, magius, hints }
+// input: { start, prevMode, pts, magiusCycles, hints }（magius は旧形式の個数。magiusCycles が優先）
 //   start    … 'reset'（設定変更後） / 'after'（革命ボーナス・AT終了後） / 'fail'（CZ失敗後） / 'ketsusen'（決戦ボーナス後）
 //   prevMode … fail / ketsusen のときの前回モード（モードID。'unknown' なら4モードの平均）
 //   pts      … 当選なしで通過した周期ごとの規定pt（1周期目から順）
-//   magius   … マギウスマークの個数（4個以上は天国確定として扱う）
+//   magiusCycles … マギウスマークが点灯した周期の番号の配列（4個以上は天国濃厚、通過済みの点灯周期ごとに天井が1周期短縮）
 //   hints    … 出現した示唆のID（model.hints の items[].id）
 //
 // 内部では「モード m」と「天井が第 k 周期」の組み合わせごとに重みを持つ。
@@ -138,7 +138,15 @@ function estimateCycle(model, input) {
   const effects = cycleEffects(model, input.hints);
   const factors = effects.map((e) => cycleFactorFn(model, e, { n, cap }));
 
-  const run = (restrictToHeaven, useHints) => {
+  // マギウスマークが点灯した周期。点灯周期を当選なしで通過した = 前兆に失敗したとみなし、
+  // 失敗するたびに天井周期が1周期短縮されるものとして計算する
+  const lit = Array.isArray(input.magiusCycles)
+    ? [...new Set(input.magiusCycles.filter((c) => Number.isInteger(c) && c >= 1))]
+    : Array.from({ length: Math.max(0, parseInt(input.magius, 10) || 0) }, (_, i) => i + 1);
+  const passedLit = lit.filter((c) => c <= n).length;
+
+  const run = (restrictToHeaven, useHints, shorten) => {
+    const sh = shorten ? passedLit : 0;
     const joint = {};
     let total = 0;
     for (const m of model.modes) {
@@ -156,9 +164,10 @@ function estimateCycle(model, input) {
       }
       if (like === 0) continue;
       const dist = cycleCeiling(model, m, cap);
-      for (let k = n + 1; k <= dist.length; k++) {
-        if (dist[k - 1] === 0) continue;
-        let w = like * dist[k - 1];
+      // k は短縮後の（実際の）天井周期。元の天井周期は k + sh
+      for (let k = n + 1; k + sh <= dist.length; k++) {
+        if (dist[k + sh - 1] === 0) continue;
+        let w = like * dist[k + sh - 1];
         if (useHints) for (const f of factors) w *= f(m, k);
         if (w <= 0) continue;
         joint[m + ':' + k] = { m, k, w };
@@ -169,12 +178,14 @@ function estimateCycle(model, input) {
   };
 
   // 記録同士が矛盾して候補が残らないときは、「マギウスマークの絞り込み」「示唆」の順に外して計算し直す
-  const heaven = input.magius >= 4;
-  const attempts = heaven ? [[true, true], [false, true], [true, false], [false, false]] : [[false, true], [false, false]];
+  const heaven = lit.length >= 4;
+  const base = heaven ? [[true, true], [false, true], [true, false], [false, false]] : [[false, true], [false, false]];
+  const attempts = [];
+  for (const shorten of passedLit > 0 ? [true, false] : [false]) for (const [a, b] of base) attempts.push([a, b, shorten]);
   let contradicted = false;
   let r = { joint: {}, total: 0 };
   for (let i = 0; i < attempts.length; i++) {
-    r = run(attempts[i][0], attempts[i][1]);
+    r = run(attempts[i][0], attempts[i][1], attempts[i][2]);
     if (r.total > 0) {
       contradicted = i > 0;
       break;

@@ -342,6 +342,12 @@ h3.sub {
   touch-action: manipulation;
 }
 
+.chip.on {
+  background: var(--accent, #2f6fed);
+  border-color: var(--accent, #2f6fed);
+  color: #fff;
+}
+
 .chip:active {
   background: var(--line);
 }

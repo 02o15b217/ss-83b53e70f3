@@ -7,6 +7,7 @@
 // hints: 設定示唆演出
 //   allow       … 出現した時点で残る設定（設定○以上・設定○濃厚など）。計算に使う
 //   weak        … 強弱のみの示唆。数値がないため計算には使わず、回数の記録のみ
+//   rates       … （任意）設定ごとの出現率。あれば、出た回数ぶん尤度として計算に使う（weak の示唆に付ける）
 //   unverified  … 前作準拠など未確定の示唆。設定で「計算に含める」をONにしたときだけ使う
 
 const MACHINES = [
@@ -59,7 +60,7 @@ const MACHINES = [
             { id: 'dv_elf', label: '「お前にしては適切な判断だ」（エルエルフ）', desc: '通常B以上 約50%', effects: [{ kind: 'mode', set: ['B', 'C', 'H'], p: 0.5 }] },
             { id: 'dv_haruto', label: '「僕は化け物なんかじゃない！」（ハルト）', desc: '通常B以上 約80%', effects: [{ kind: 'mode', set: ['B', 'C', 'H'], p: 0.8 }] },
             { id: 'dv_shoko', label: '「ナーーイス」（ショーコ）', desc: '当該or次周期のCZ 約66%', effects: [{ kind: 'near', span: 2, p: 0.66 }] },
-            { id: 'dv_marie', label: '「自分で自分がわからない」（マリエ）', desc: '当該or次周期のCZ濃厚（数値なしのため計算外）' },
+            { id: 'dv_marie', label: '「自分で自分がわからない」（マリエ）', desc: '当該or次周期のCZ濃厚', effects: [{ kind: 'near', span: 2, p: 1 }] },
           ],
         },
         {
@@ -132,31 +133,35 @@ const MACHINES = [
       {
         id: 'harakiriDrive',
         type: 'ratio',
-        label: 'ハラキリドライブ',
-        trialLabel: 'ハラキリ成功',
+        label: 'ハラキリドライブ（10連以降）',
+        trialLabel: '10連以降のハラキリ成功',
         hitLabel: 'ドライブ発生',
         reference: '設定1：約5〜7%（15〜20連に1回）／高設定：約13〜17%（6〜8連に1回）',
-        note: 'ハラキリチャレンジ成功時の発生率。設定2・4・5の値が不明なため計算外',
+        note: '10連以降のドライブ発生率が1/3に近いほど設定6、1/6で設定4。設定1・2・5は傾斜をつけた仮置きの値です（実測値ではありません）',
+        probs: { 1: 0.1, 2: 0.122, 4: 1 / 6, 5: 0.25, 6: 1 / 3 },
       },
     ],
     hints: [
       {
         group: 'CZ・ボーナス終了画面',
         items: [
-          { id: 'end_blue_raizo', label: '青枠（ライゾウ達）', weak: '奇数かつ高設定示唆（弱）' },
-          { id: 'end_blue_saki', label: '青枠（サキ）', weak: '偶数設定示唆' },
-          { id: 'end_red_cockpit', label: '赤枠（コックピット）', weak: '高設定示唆（弱）' },
-          { id: 'end_red_dorssia', label: '赤枠（ドルシア軍4人）', weak: '高設定示唆（強）' },
-          { id: 'end_purple', label: '紫枠（ショーコ＆サキ）', allow: [2, 4, 5, 6] },
-          { id: 'end_silver', label: '銀枠（ピノ＆プルー）', allow: [4, 5, 6] },
-          { id: 'end_gold', label: '金枠（集合画面）', allow: [6] },
+          // 基本パターン（白枠）。出現率は「1 − 他の画面の合計」（設定1：74%、設定2：65%、設定4〜6：60%）
+          { id: 'end_white', label: '白枠（コックピット・基本）', weak: '基本パターン', rates: { 1: 0.74, 2: 0.65, 4: 0.6, 5: 0.6, 6: 0.6 } },
+          { id: 'end_blue_raizo', label: '青枠（ライゾウ達）', weak: '奇数かつ高設定示唆（弱）', rates: { 1: 0.08, 2: 0.05, 4: 0.05, 5: 0.1, 6: 0.05 } },
+          { id: 'end_blue_saki', label: '青枠（サキ）', weak: '偶数設定示唆', rates: { 1: 0.08, 2: 0.1, 4: 0.1, 5: 0.05, 6: 0.1 } },
+          { id: 'end_red_cockpit', label: '赤枠（コックピット）', weak: '高設定示唆（弱）', rates: { 1: 0.07, 2: 0.07, 4: 0.09, 5: 0.09, 6: 0.09 } },
+          { id: 'end_red_dorssia', label: '赤枠（ドルシア軍4人）', weak: '高設定示唆（強）', rates: { 1: 0.03, 2: 0.03, 4: 0.06, 5: 0.06, 6: 0.06 } },
+          { id: 'end_purple', label: '紫枠（ショーコ＆サキ）', allow: [2, 4, 5, 6], rates: { 2: 0.1, 4: 0.08, 5: 0.08, 6: 0.07 } },
+          { id: 'end_silver', label: '銀枠（ピノ＆プルー）', allow: [4, 5, 6], rates: { 4: 0.02, 5: 0.02, 6: 0.02 } },
+          { id: 'end_gold', label: '金枠（集合画面）', allow: [6], rates: { 6: 0.01 } },
         ],
       },
       {
         group: 'ラウンド開始画面',
         items: [
-          { id: 'round_marie', label: 'マリエ（水着）', weak: '高設定示唆（弱）' },
-          { id: 'round_rune', label: 'ルーン漏れ1号機', weak: '高設定示唆（強）' },
+          { id: 'round_marie', label: 'マリエ（水着）', weak: '高設定示唆（弱）', rates: { 1: 0.05, 2: 0.05, 4: 0.09, 5: 0.09, 6: 0.09 } },
+          // 設定1・2は「1%未満」、設定4〜6は「約1%」とされているため、0.5%と1%で仮置き
+          { id: 'round_rune', label: 'ルーン漏れ1号機', weak: '高設定示唆（強）', rates: { 1: 0.005, 2: 0.005, 4: 0.01, 5: 0.01, 6: 0.01 } },
           { id: 'round_saki200', label: '200年後のサキ', allow: [4, 5, 6] },
           { id: 'round_liese', label: 'リーゼロッテ', allow: [6] },
         ],
@@ -182,8 +187,8 @@ const MACHINES = [
         items: [
           { id: 'at_end_display', label: '（上位）AT終了画面：ディスプレイあり', allow: [6] },
           { id: 'harakiri_yumeyume', label: 'ハラキリチャレンジ：夢夢ちゃんピース', allow: [4, 5, 6] },
-          { id: 'submon_unmanned', label: 'サブモニター：バッフェ（無人）', weak: '奇数設定示唆' },
-          { id: 'submon_manned', label: 'サブモニター：バッフェ（有人）', weak: '偶数設定示唆' },
+          { id: 'submon_unmanned', label: 'サブモニター：バッフェ（無人）', weak: '奇数設定示唆', rates: { 1: 0.55, 2: 0.45, 4: 0.45, 5: 0.55, 6: 0.45 } },
+          { id: 'submon_manned', label: 'サブモニター：バッフェ（有人）', weak: '偶数設定示唆', rates: { 1: 0.45, 2: 0.55, 4: 0.55, 5: 0.45, 6: 0.55 } },
         ],
       },
       {
