@@ -31,7 +31,7 @@ function emptyCycle() {
 }
 
 function emptySession() {
-  return { games: 0, counts: {}, includeUnverified: false, cycle: emptyCycle() };
+  return { games: 0, gamesAll: 0, counts: {}, includeUnverified: false, cycle: emptyCycle() };
 }
 
 const state = loadState();
@@ -103,14 +103,19 @@ function estimate(machine, session) {
     let trials;
     if (c.type === 'perGame') {
       hits = session.counts[c.id] || 0;
-      trials = Math.max(session.games, hits);
+      // games: 'total' のカウンターは、AT中を含む総ゲーム数を分母にする
+      const base = c.games === 'total' ? session.gamesAll || 0 : session.games;
+      // ゲーム数が未入力のうちは、回数だけでは判断できないので、このカウンターは使わない
+      if (base <= 0) continue;
+      trials = Math.max(base, hits);
     } else {
       hits = session.counts[c.id + ':hit'] || 0;
       trials = Math.max(session.counts[c.id + ':trial'] || 0, hits);
     }
     if (trials === 0) continue;
     for (const st of settings) {
-      const p = c.probs[st];
+      // 確率0（出ない）の設定は、1回でも出たらほぼ否定されるよう、ごく小さい値にそろえる
+      const p = Math.min(Math.max(c.probs[st], 1e-4), 1 - 1e-4);
       logL[st] += hits * Math.log(p) + (trials - hits) * Math.log(1 - p);
     }
   }
@@ -257,7 +262,8 @@ function renderCounters(machine, session) {
 
     if (c.type === 'perGame') {
       const n = getCount(c.id);
-      const obs = n > 0 && session.games > 0 ? '実戦値 1/' + (session.games / n).toFixed(1) : '実戦値 —';
+      const base = c.games === 'total' ? session.gamesAll || 0 : session.games;
+      const obs = n > 0 && base > 0 ? '実戦値 1/' + (base / n).toFixed(1) : '実戦値 —';
       card.append(el('div', { class: 'counter-grid' }, counterButton(c.id, '回数', obs)));
     } else {
       const t = getCount(c.id + ':trial');
@@ -548,6 +554,10 @@ function render() {
 
   if (page === 'setting') {
     $('#games').value = session.games || '';
+    // 総ゲーム数を分母にするカウンターがある機種だけ、総ゲーム数の入力欄を出す
+    const needAll = machine.counters.some((c) => c.games === 'total');
+    $('#games-all-card').hidden = !needAll;
+    if (needAll) $('#gamesAll').value = session.gamesAll || '';
     renderResult(machine, session);
     renderCounters(machine, session);
     renderHints(machine, session);
@@ -583,6 +593,24 @@ document.querySelectorAll('[data-games]').forEach((b) => {
   b.addEventListener('click', () => {
     const s = currentSession();
     s.games = Math.max(0, s.games + parseInt(b.dataset.games, 10));
+    saveState();
+    render();
+  });
+});
+
+$('#gamesAll').addEventListener('input', (e) => {
+  const v = parseInt(e.target.value, 10);
+  currentSession().gamesAll = Number.isFinite(v) && v > 0 ? v : 0;
+  saveState();
+  const machine = currentMachine();
+  renderResult(machine, currentSession());
+  renderCounters(machine, currentSession());
+});
+
+document.querySelectorAll('[data-games-all]').forEach((b) => {
+  b.addEventListener('click', () => {
+    const s = currentSession();
+    s.gamesAll = Math.max(0, (s.gamesAll || 0) + parseInt(b.dataset.gamesAll, 10));
     saveState();
     render();
   });

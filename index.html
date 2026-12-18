@@ -35,6 +35,16 @@
         </div>
       </section>
 
+      <section class="card games" id="games-all-card" hidden>
+        <label for="gamesAll">総ゲーム数（AT中を含む）</label>
+        <input id="gamesAll" type="number" inputmode="numeric" min="0" placeholder="0">
+        <div class="games-buttons">
+          <button type="button" data-games-all="-100">−100</button>
+          <button type="button" data-games-all="100">+100</button>
+          <button type="button" data-games-all="1000">+1000</button>
+        </div>
+      </section>
+
       <section>
         <h2>設定推測</h2>
         <div id="result" class="card"></div>
